@@ -125,6 +125,10 @@ jobs:
           cp "$aar" "$RUNNER_TEMP/copy.aar"
           cp "$aar" "$RUNNER_TEMP/altered.aar"
           printf x >>"$RUNNER_TEMP/altered.aar"
+          if sh ../scripts/check-pins.sh "$RUNNER_TEMP/altered.aar"; then
+            echo "::error::the pin check accepted an altered AAR"
+            exit 1
+          fi
           rm "$aar"
           gradle --no-daemon --offline :curlewsqlite:fetchSqliteAndroid \
             "-Pcurlewsqlite.sqliteAndroidAar=$RUNNER_TEMP/copy.aar" | tee fetch.log

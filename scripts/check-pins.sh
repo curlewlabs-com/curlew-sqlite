@@ -36,10 +36,17 @@ case $amalgamation in
     exit 1
     ;;
 esac
-aar_url=$(jq -er '.sqlite_android_aar.url | strings | select(startswith("https://"))' "$lock")
+# Command substitution strips trailing newlines that Gradle would read verbatim.
+if ! aar_url=$(jq -er '.sqlite_android_aar.url | strings | select(startswith("https://") and (test("[[:space:]]") | not))' "$lock"); then
+    echo "check-pins: $lock requires a whitespace-free HTTPS AAR URL" >&2
+    exit 1
+fi
 aar_name=${aar_url##*/}
 aar=$(printf '%s\n' "$aar_name" | sed -n 's/^sqlite-android-\([0-9][0-9]*\)\.aar$/\1/p')
-aar_sha256=$(jq -er '.sqlite_android_aar.sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$lock")
+if ! aar_sha256=$(jq -er '.sqlite_android_aar.sha256 | strings | select(test("\\A[0-9a-f]{64}\\z"))' "$lock"); then
+    echo "check-pins: $lock requires a lowercase AAR SHA-256 digest" >&2
+    exit 1
+fi
 swift_floor=$(one "$swift" 's/.*minimumVersion = "\([0-9.]*\)"$/\1/p' "the version floor")
 kotlin_floor=$(one "$kotlin" 's/.*minimumVersion = SQLiteEngineVersion(\([0-9]*\), \([0-9]*\), \([0-9]*\))$/\1.\2.\3/p' "the version floor")
 swift_id=$(one "$swift" '/expectedSourceId = """/{n;s/^ *//p;}' "the source ID")

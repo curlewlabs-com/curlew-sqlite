@@ -1,6 +1,7 @@
 // The CurlewSQLite Android library: the JNI shim and its Kotlin binding over sqlite.org's
 // prebuilt engine, which this build fetches, verifies and packages unchanged.
 
+import groovy.json.JsonSlurper
 import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
@@ -9,11 +10,13 @@ plugins {
     id("com.android.library")
 }
 
-// sqlite.org publishes its Android build as a standalone AAR, not through a Maven
-// repository, so the pin is a URL and a digest rather than a dependency coordinate. Move
-// the two together, along with the version floor and source ID the guards hold.
-val sqliteAndroidUrl = "https://www.sqlite.org/2026/sqlite-android-3540100.aar"
-val sqliteAndroidSha256 = "45982177674e6fde0f5ec5c9387335a1a5c3e351ee986cbb8a42fc6d721660de"
+// Resolve from the module so the same pin is used when another build includes
+// android/curlewsqlite from the checkout.
+val sqliteLock = layout.projectDirectory.file("../../curlew-sqlite.lock.json")
+val sqlitePin = JsonSlurper().parseText(providers.fileContents(sqliteLock).asText.get()) as Map<*, *>
+val sqliteAndroid = sqlitePin["sqlite_android_aar"] as Map<*, *>
+val sqliteAndroidUrl = sqliteAndroid["url"] as String
+val sqliteAndroidSha256 = sqliteAndroid["sha256"] as String
 
 /**
  * Downloads [url] to [output] and fails unless its SHA-256 is [sha256], so no byte the pin

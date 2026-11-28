@@ -5,14 +5,14 @@ import Foundation
 /// an exact source-ID match, with no retry through the OS SQLite library and no
 /// lower-capability mode.
 ///
-/// Pure string comparison, so it needs no SQLite symbols. The caller reads
+/// Validation needs no SQLite symbols. The caller reads
 /// `SELECT sqlite_version(), sqlite_source_id()` on its own connection and passes both
 /// strings in. Every process that opens a database runs the check on its own
 /// connection: an app extension links its own copy of the engine, and a check only
 /// the host app ran would not cover it.
-public enum CurlewSQLiteProviderIdentity {
-    public static let minimumRuntimeVersion = "3.54.1"
-    public static let expectedSourceID = """
+public enum CurlewSQLiteIdentity {
+    public static let minimumVersion = "3.54.1"
+    public static let expectedSourceId = """
         2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76
         """
 
@@ -22,11 +22,11 @@ public enum CurlewSQLiteProviderIdentity {
     /// turning an accepted binary into a corruption risk.
     public static func validateRuntimeVersion(_ runtimeVersion: String) throws {
         let found = try SQLiteRuntimeVersion(parsing: runtimeVersion)
-        let minimum = try SQLiteRuntimeVersion(parsing: minimumRuntimeVersion)
+        let minimum = try SQLiteRuntimeVersion(parsing: minimumVersion)
         guard found >= minimum else {
-            throw CurlewSQLiteProviderError.runtimeVersionTooOld(
+            throw CurlewSQLiteIdentityError.runtimeVersionTooOld(
                 found: runtimeVersion,
-                minimum: minimumRuntimeVersion
+                minimum: minimumVersion
             )
         }
     }
@@ -34,19 +34,19 @@ public enum CurlewSQLiteProviderIdentity {
     /// A newer semantic version is permitted while the source-ID comparison stays
     /// exact, which is what keeps the effective provider hard-pinned: an engine bump
     /// has to move the pin, its checksum, the minimum, and this source ID together.
-    public static func validateRuntimeIdentity(version: String, sourceID: String) throws {
+    public static func validateRuntimeIdentity(version: String, sourceId: String) throws {
         try validateRuntimeVersion(version)
-        guard sourceID == expectedSourceID else {
-            throw CurlewSQLiteProviderError.runtimeSourceIDMismatch(
-                found: sourceID,
-                expected: expectedSourceID
+        guard sourceId == expectedSourceId else {
+            throw CurlewSQLiteIdentityError.runtimeSourceIDMismatch(
+                found: sourceId,
+                expected: expectedSourceId
             )
         }
     }
 }
 
 /// Why the identity check refused an engine.
-public enum CurlewSQLiteProviderError: Error, Equatable, LocalizedError, Sendable {
+public enum CurlewSQLiteIdentityError: Error, Equatable, LocalizedError, Sendable {
     case malformedRuntimeVersion(String)
     case runtimeVersionTooOld(found: String, minimum: String)
     case runtimeSourceIDMismatch(found: String, expected: String)
@@ -75,7 +75,7 @@ private struct SQLiteRuntimeVersion: Comparable {
               let major = Int(components[0]),
               let minor = Int(components[1]),
               let patch = Int(components[2]) else {
-            throw CurlewSQLiteProviderError.malformedRuntimeVersion(value)
+            throw CurlewSQLiteIdentityError.malformedRuntimeVersion(value)
         }
         self.major = major
         self.minor = minor

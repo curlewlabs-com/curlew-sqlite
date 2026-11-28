@@ -42,12 +42,12 @@ final class CurlewSQLiteTests: XCTestCase {
         defer { curlew_sqlite3_finalize(statement) }
         XCTAssertEqual(curlew_sqlite3_step(statement), SQLITE_ROW, message())
         let version = String(cString: try XCTUnwrap(curlew_sqlite3_column_text(statement, 0)))
-        let sourceID = String(cString: try XCTUnwrap(curlew_sqlite3_column_text(statement, 1)))
+        let sourceId = String(cString: try XCTUnwrap(curlew_sqlite3_column_text(statement, 1)))
 
-        XCTAssertEqual(version, CurlewSQLiteProviderIdentity.minimumRuntimeVersion)
-        XCTAssertEqual(sourceID, CurlewSQLiteProviderIdentity.expectedSourceID)
+        XCTAssertEqual(version, CurlewSQLiteIdentity.minimumVersion)
+        XCTAssertEqual(sourceId, CurlewSQLiteIdentity.expectedSourceId)
         XCTAssertNoThrow(
-            try CurlewSQLiteProviderIdentity.validateRuntimeIdentity(version: version, sourceID: sourceID)
+            try CurlewSQLiteIdentity.validateRuntimeIdentity(version: version, sourceId: sourceId)
         )
     }
 
@@ -118,24 +118,24 @@ final class CurlewSQLiteTests: XCTestCase {
     func testIdentityRejectsAnEngineBeforeTheFloor() {
         // STRICT predates the floor, so the boundary case must reject a version that
         // supports STRICT but predates the pinned release.
-        XCTAssertThrowsError(try CurlewSQLiteProviderIdentity.validateRuntimeVersion("3.54.0")) { error in
+        XCTAssertThrowsError(try CurlewSQLiteIdentity.validateRuntimeVersion("3.54.0")) { error in
             XCTAssertEqual(
-                error as? CurlewSQLiteProviderError,
+                error as? CurlewSQLiteIdentityError,
                 .runtimeVersionTooOld(found: "3.54.0", minimum: "3.54.1")
             )
         }
     }
 
     func testIdentityAcceptsTheFloorAndNewerEngines() {
-        XCTAssertNoThrow(try CurlewSQLiteProviderIdentity.validateRuntimeVersion("3.54.1"))
-        XCTAssertNoThrow(try CurlewSQLiteProviderIdentity.validateRuntimeVersion("3.55.0"))
-        XCTAssertNoThrow(try CurlewSQLiteProviderIdentity.validateRuntimeVersion("4.0.0"))
+        XCTAssertNoThrow(try CurlewSQLiteIdentity.validateRuntimeVersion("3.54.1"))
+        XCTAssertNoThrow(try CurlewSQLiteIdentity.validateRuntimeVersion("3.55.0"))
+        XCTAssertNoThrow(try CurlewSQLiteIdentity.validateRuntimeVersion("4.0.0"))
     }
 
     func testIdentityRejectsAMalformedVersion() {
         for value in ["3.54", "3.54.1.1", "3..1", "v3.54.1", ""] {
-            XCTAssertThrowsError(try CurlewSQLiteProviderIdentity.validateRuntimeVersion(value)) { error in
-                XCTAssertEqual(error as? CurlewSQLiteProviderError, .malformedRuntimeVersion(value))
+            XCTAssertThrowsError(try CurlewSQLiteIdentity.validateRuntimeVersion(value)) { error in
+                XCTAssertEqual(error as? CurlewSQLiteIdentityError, .malformedRuntimeVersion(value))
             }
         }
     }
@@ -144,16 +144,16 @@ final class CurlewSQLiteTests: XCTestCase {
         // A matching version is not enough: the OS engine or a repackaged amalgamation
         // at the same version must fail the same check.
         XCTAssertThrowsError(
-            try CurlewSQLiteProviderIdentity.validateRuntimeIdentity(
+            try CurlewSQLiteIdentity.validateRuntimeIdentity(
                 version: "3.54.1",
-                sourceID: "different-source-id"
+                sourceId: "different-source-id"
             )
         ) { error in
             XCTAssertEqual(
-                error as? CurlewSQLiteProviderError,
+                error as? CurlewSQLiteIdentityError,
                 .runtimeSourceIDMismatch(
                     found: "different-source-id",
-                    expected: CurlewSQLiteProviderIdentity.expectedSourceID
+                    expected: CurlewSQLiteIdentity.expectedSourceId
                 )
             )
         }

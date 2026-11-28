@@ -76,7 +76,10 @@ if [ "$#" -eq 1 ]; then
     aar_file=$1
 else
     temp=$(mktemp -d)
-    trap 'rm -rf "$temp"' EXIT
+    RUN_COMPLETE=0
+    # macOS /bin/sh can report a stale status to EXIT after an unbound variable.
+    # shellcheck disable=SC2154  # the trap assigns _trap_rc before reading it
+    trap '_trap_rc=$?; [ "$RUN_COMPLETE" = 1 ] || [ "$_trap_rc" -ne 0 ] || _trap_rc=1; rm -rf "$temp"; exit "$_trap_rc"' EXIT
     aar_file=$temp/$aar_name
     # Retry transfer failures; a mismatch against the pinned digest is final.
     curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
@@ -86,4 +89,5 @@ fi
 actual=$(shasum -a 256 <"$aar_file")
 compare "the AAR's SHA-256" "$aar_sha256" "${actual%% *}"
 
-exit "$failed"
+[ "$failed" -eq 0 ] || exit "$failed"
+RUN_COMPLETE=1

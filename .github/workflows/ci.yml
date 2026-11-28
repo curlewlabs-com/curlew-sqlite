@@ -112,15 +112,16 @@ jobs:
       - name: Build, and run the JVM tests
         working-directory: android
         run: gradle --no-daemon :curlewsqlite:assembleRelease :curlewsqlite:testDebugUnitTest
-      - name: Require a local copy of the AAR to be used, and other bytes refused
-        # The build above downloaded and verified the AAR. A copy of it, handed
-        # back through the property with the network off, must be accepted, and
-        # the same copy with one byte more must be refused.
+      - name: Check the pins using the fetched AAR, then verify offline acceptance and rejection
+        # Reuse the build's AAR so the pin check cannot fail on a separate
+        # download. Hand that AAR back with the network off, then show that
+        # one altered byte makes the same path refuse it.
         working-directory: android
         run: |
           set -eu
           aar=$(echo curlewsqlite/build/sqlite-android/*.aar)
           test -f "$aar"
+          sh ../scripts/check-pins.sh "$aar"
           cp "$aar" "$RUNNER_TEMP/copy.aar"
           cp "$aar" "$RUNNER_TEMP/altered.aar"
           printf x >>"$RUNNER_TEMP/altered.aar"
@@ -164,16 +165,6 @@ jobs:
             exit 1
           fi
 
-  test-pins:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check that both platforms agree and that the AAR matches its pin
-        run: sh scripts/check-pins.sh
-
   baseline:
     # The checks every Curlew Labs repository runs, in one place:
     # https://github.com/curlewlabs-com/ci-baseline
@@ -186,7 +177,7 @@ jobs:
       - uses: curlewlabs-com/ci-baseline@c737cbfb15dc18daffdcc34a2f01e114a389643f # v0.3.8
 
   conclusion:
-    needs: [test-ios, test-android, test-pins, baseline]
+    needs: [test-ios, test-android, baseline]
     runs-on: ubuntu-24.04
     if: always()
     steps:
@@ -194,6 +185,5 @@ jobs:
         env:
           TEST_IOS: ${{ needs.test-ios.result }}
           TEST_ANDROID: ${{ needs.test-android.result }}
-          TEST_PINS: ${{ needs.test-pins.result }}
           BASELINE: ${{ needs.baseline.result }}
-        run: test "$TEST_IOS" = success && test "$TEST_ANDROID" = success && test "$TEST_PINS" = success && test "$BASELINE" = success
+        run: test "$TEST_IOS" = success && test "$TEST_ANDROID" = success && test "$BASELINE" = success

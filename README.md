@@ -218,13 +218,13 @@ reported version and source ID, so a pin moved without the constants fails CI.
 [`scripts/check-pins.sh`](scripts/check-pins.sh), which CI also runs, fails
 unless the two platforms name the same release: the archives' release numbers,
 the version floors and the source IDs. It also verifies the AAR's SHA-256
-against the lock.
+against the lock. Pass a path to a local AAR to run it offline.
 
 ## Releases
 
 Releases are fixed `vMAJOR.MINOR.PATCH` tags. The tag is what a Podfile names
-and what an Android checkout uses. The SQLite release each tag pins is in that
-tag's `curlew-sqlite.lock.json`. Moving to a new SQLite release is a minor
+and what an Android checkout uses. See the lock file at the chosen tag for its
+SQLite release. Moving to a new SQLite release is a minor
 release while the project is 0.x.
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing) has the steps.
 

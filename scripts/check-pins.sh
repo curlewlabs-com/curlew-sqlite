@@ -6,11 +6,15 @@
 # Verify the AAR bytes as well so a changed digest in the lock is caught here.
 set -eu
 
-cd "$(dirname "$0")/.."
+if [ "$#" -gt 1 ]; then
+    echo "usage: check-pins.sh [path-to-aar]" >&2
+    exit 2
+fi
 
-lock=curlew-sqlite.lock.json
-swift=ios/CurlewSQLiteIdentity.swift
-kotlin=android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/CurlewSQLiteIdentity.kt
+root=$(dirname "$0")/..
+lock=$root/curlew-sqlite.lock.json
+swift=$root/ios/CurlewSQLiteIdentity.swift
+kotlin=$root/android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/CurlewSQLiteIdentity.kt
 
 failed=0
 
@@ -61,13 +65,18 @@ compare "the Swift and Kotlin source IDs" "$swift_id" "$kotlin_id"
 
 [ "$failed" -eq 0 ] || exit "$failed"
 
-temp=$(mktemp -d)
-trap 'rm -rf "$temp"' EXIT
-# Retry transfer failures; a mismatch against the pinned digest is final.
-curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-    --retry-delay 2 --connect-timeout 20 --max-time 120 \
-    --output "$temp/$aar_name" "$aar_url"
-(
-    cd "$temp"
-    printf '%s  %s\n' "$aar_sha256" "$aar_name" | shasum -a 256 -c -
-)
+if [ "$#" -eq 1 ]; then
+    aar_file=$1
+else
+    temp=$(mktemp -d)
+    trap 'rm -rf "$temp"' EXIT
+    aar_file=$temp/$aar_name
+    # Retry transfer failures; a mismatch against the pinned digest is final.
+    curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+        --retry-delay 2 --connect-timeout 20 --max-time 120 \
+        --output "$aar_file" "$aar_url"
+fi
+actual=$(shasum -a 256 <"$aar_file")
+compare "the AAR's SHA-256" "$aar_sha256" "${actual%% *}"
+
+exit "$failed"

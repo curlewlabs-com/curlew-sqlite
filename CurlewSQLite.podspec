@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 # The CurlewSQLite pod: the official SQLite amalgamation at the release
-# CurlewSQLite.lock.json pins, the C shim over it, and the runtime identity
+# curlew-sqlite.lock.json pins, the C shim over it, and the runtime identity
 # check a caller runs on every open.
 
 require "json"
 
 # The pin is plain JSON so the archive, its digest and the compile definitions
 # can be read and updated without evaluating this Ruby.
-sqlite_pin = JSON.parse(File.read(File.join(__dir__, "CurlewSQLite.lock.json")))
+sqlite_pin = JSON.parse(File.read(File.join(__dir__, "curlew-sqlite.lock.json")))
 sqlite_archive = sqlite_pin.fetch("archive")
 amalgamation = sqlite_archive.fetch("strip_prefix")
 
@@ -35,7 +35,7 @@ Pod::Spec.new do |spec|
   spec.source_files = [
     "#{amalgamation}/sqlite3.{c,h}",
     "ios/CurlewSQLiteShim.{c,h}",
-    "ios/CurlewSQLiteProviderIdentity.swift"
+    "ios/CurlewSQLiteIdentity.swift"
   ]
   spec.public_header_files = [
     "#{amalgamation}/sqlite3.h",

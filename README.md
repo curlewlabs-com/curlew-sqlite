@@ -9,17 +9,16 @@ process actually opened is the pinned one.
 - **iOS:** a CocoaPods pod, `CurlewSQLite`. It compiles sqlite.org's
   amalgamation for SQLite 3.54.1, fetched by URL and refused before compiling
   unless its SHA-256 matches the pin in
-  [`CurlewSQLite.lock.json`](CurlewSQLite.lock.json). It also compiles a C shim
+  [`curlew-sqlite.lock.json`](curlew-sqlite.lock.json). It also compiles a C shim
   of 16 `curlew_sqlite3_*` pass-through functions and the Swift identity check
-  `CurlewSQLiteProviderIdentity`, all in one module named `CurlewSQLite`.
+  `CurlewSQLiteIdentity`, all in one module named `CurlewSQLite`.
 - **Android:** a Gradle library module, `android/curlewsqlite`, package
   `com.curlewlabs.sqlite`. It does **not** compile SQLite. It downloads
   sqlite.org's prebuilt Android AAR (`sqlite-android-3540100.aar`), refuses it
-  unless its SHA-256 matches the pin in its `build.gradle.kts`, and packages the
+  unless its SHA-256 matches the pin in the same lock file, and packages the
   AAR's `libsqliteX.so` for each ABI unchanged. The JNI shim,
   `libcurlewsqlite.so`, links against those same files and is fronted by the
-  Kotlin object `CurlewSQLite`. The identity check is
-  `AndroidBundledSQLiteVersionGuard` and `AndroidBundledSQLiteSourceIdGuard`.
+  Kotlin object `CurlewSQLite`. The identity check is `CurlewSQLiteIdentity`.
 
 Both platforms run the same SQLite release, identified by its source ID:
 
@@ -60,8 +59,8 @@ the pinned value, and also requires a minimum version. Run it on every open,
 before touching any table. A mismatch is a hard failure: there is no fallback to
 the OS engine.
 
-The binding's entrypoints are the same on both platforms: each of the 16
-`curlew_sqlite3_*` functions on iOS has one Kotlin `native*` method on Android.
+Each `curlew_sqlite3_*` function on iOS has a matching Kotlin method on Android.
+The Android methods that take or return text use UTF-8 internally.
 That keeps storage code written against one platform readable against the
 other.
 
@@ -69,8 +68,11 @@ other.
 
 ### iOS (CocoaPods)
 
+Choose a fixed [release tag](https://github.com/curlewlabs-com/curlew-sqlite/releases)
+and follow the README at that tag for its API.
+
 ```ruby
-pod 'CurlewSQLite', :git => 'https://github.com/curlewlabs-com/curlew-sqlite.git', :tag => 'v0.2.0'
+pod 'CurlewSQLite', :git => 'https://github.com/curlewlabs-com/curlew-sqlite.git', :tag => '<release-tag>'
 ```
 
 CocoaPods checks out the tag, then the pod's `prepare_command` runs
@@ -97,7 +99,7 @@ guard curlew_sqlite3_open_v2(path, &database, flags, nil) == SQLITE_OK else { /*
 // Before touching any table: read the engine's identity on this connection
 // and check it.
 //   SELECT sqlite_version(), sqlite_source_id()
-try CurlewSQLiteProviderIdentity.validateRuntimeIdentity(version: version, sourceID: sourceID)
+try CurlewSQLiteIdentity.validateRuntimeIdentity(version: version, sourceId: sourceId)
 ```
 
 Call the `curlew_sqlite3_*` functions rather than the bare `sqlite3_*` names.
@@ -138,28 +140,26 @@ Your build supplies the Android Gradle Plugin. The module is built and tested
 with AGP 9.5.0, Gradle 9.8.2, NDK 28.2.13676358 (pinned in the module),
 `compileSdk` 36 and `minSdk` 24.
 
-At build time the module downloads
-`https://www.sqlite.org/2026/sqlite-android-3540100.aar` and fails unless its
-SHA-256 is the pinned
-`45982177674e6fde0f5ec5c9387335a1a5c3e351ee986cbb8a42fc6d721660de`. It then
-packages only the AAR's native engine: the AOSP Java bindings never reach your
-classpath. Do not also depend on that AAR yourself: both would supply
-`libsqliteX.so` for each ABI.
+At build time the module downloads the AAR named by
+`sqlite_android_aar` in [`curlew-sqlite.lock.json`](curlew-sqlite.lock.json)
+and verifies its SHA-256. It packages only the AAR's native engine, so the
+AOSP Java bindings never reach your classpath. Do not also depend on that
+AAR yourself: both would supply `libsqliteX.so` for each ABI.
 
 A build that runs offline, or fetches its own inputs, passes a local copy of
 the pinned AAR as the Gradle property `curlewsqlite.sqliteAndroidAar`, for
 example `-Pcurlewsqlite.sqliteAndroidAar=/path/to/sqlite-android-3540100.aar`.
 The module then reads that file instead of downloading, and refuses it on the
-same SHA-256 check.
+same SHA-256 check. Keep the lock file at the checkout root when including
+the module from another build.
 
 The module ships its own R8 keep rule, so you write none. If the binding class
 were renamed, the shim would abort at `System.loadLibrary` by design (see the
 comment at the top of `curlew_sqlite_jni.c`).
 
 ```kotlin
-import com.curlewlabs.sqlite.AndroidBundledSQLiteSourceIdGuard
-import com.curlewlabs.sqlite.AndroidBundledSQLiteVersionGuard
 import com.curlewlabs.sqlite.CurlewSQLite
+import com.curlewlabs.sqlite.CurlewSQLiteIdentity
 
 CurlewSQLite.load()
 val handle = LongArray(1)
@@ -169,8 +169,7 @@ val result = CurlewSQLite.openV2(path, CurlewSQLite.OPEN_READWRITE or CurlewSQLi
 
 // Before touching any table: read sqlite_version() and sqlite_source_id() on
 // this connection and check them.
-AndroidBundledSQLiteVersionGuard.requireSupported(version)
-AndroidBundledSQLiteSourceIdGuard.requireExpected(sourceId)
+CurlewSQLiteIdentity.validateRuntimeIdentity(version, sourceId)
 ```
 
 Handles are raw pointers carried as `Long`. Passing a stale or finalized handle
@@ -204,11 +203,10 @@ back is a use-after-free, not an exception, exactly as it is in C.
 
 A new SQLite release moves both platforms in one change:
 
-- `CurlewSQLite.lock.json`: the amalgamation URL, its SHA-256 and the archive's
-  top-level directory;
-- `android/curlewsqlite/build.gradle.kts`: the AAR URL and its SHA-256;
-- the version floor and source ID in `ios/CurlewSQLiteProviderIdentity.swift`
-  and `android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/BundledSQLiteIdentity.kt`;
+- [`curlew-sqlite.lock.json`](curlew-sqlite.lock.json): the archive URLs and
+  their SHA-256 digests, plus the amalgamation's top-level directory;
+- the version floor and source ID in `ios/CurlewSQLiteIdentity.swift`
+  and `android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/CurlewSQLiteIdentity.kt`;
 - the prototypes in `android/curlewsqlite/src/main/cpp/curlew_sqlite3.h`,
   re-checked against the new release's `sqlite3.h`, as that header's comment
   requires.
@@ -219,13 +217,14 @@ before recording its SHA-256. The tests on both platforms read the engine's
 reported version and source ID, so a pin moved without the constants fails CI.
 [`scripts/check-pins.sh`](scripts/check-pins.sh), which CI also runs, fails
 unless the two platforms name the same release: the archives' release numbers,
-the version floors and the source IDs.
+the version floors and the source IDs. It also verifies the AAR's SHA-256
+against the lock.
 
 ## Releases
 
 Releases are fixed `vMAJOR.MINOR.PATCH` tags. The tag is what a Podfile names
 and what an Android checkout uses. The SQLite release each tag pins is in that
-tag's `CurlewSQLite.lock.json`. Moving to a new SQLite release is a minor
+tag's `curlew-sqlite.lock.json`. Moving to a new SQLite release is a minor
 release while the project is 0.x.
 [CONTRIBUTING.md](CONTRIBUTING.md#releasing) has the steps.
 

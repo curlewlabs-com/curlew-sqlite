@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fetches the SQLite amalgamation CurlewSQLite.lock.json pins and refuses it
+# Fetches the SQLite amalgamation curlew-sqlite.lock.json pins and refuses it
 # unless its SHA-256 matches, so nothing unverified reaches the compiler.
 #
 #   fetch-amalgamation.sh <url> <sha256> <directory>

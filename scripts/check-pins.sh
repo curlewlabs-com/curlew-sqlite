@@ -1,25 +1,16 @@
 #!/bin/sh
 # Fails unless the iOS and Android pins name the same SQLite release.
 #
-# The two platforms pin their engines separately: the amalgamation in
-# CurlewSQLite.lock.json, the AAR in android/curlewsqlite/build.gradle.kts,
-# and each its own version floor and source ID. Each platform's tests check
-# its engine against its own constants, so a bump that moved one platform and
-# its constants would pass them. This compares the two sides with each other:
-# the archives' release number, the version floor, which that number encodes
-# (3.54.1 is 3540100), and the source ID.
-#
-# The lock is read with jq. Each other value is read from the one line that
-# declares it, and a file with no such line, or more than one, fails rather
-# than compares nothing.
+# Each platform's tests compare the engine with its own runtime constants.
+# Comparing the constants across platforms catches a bump to only one side.
+# Verify the AAR bytes as well so a changed digest in the lock is caught here.
 set -eu
 
 cd "$(dirname "$0")/.."
 
-lock=CurlewSQLite.lock.json
-gradle=android/curlewsqlite/build.gradle.kts
-swift=ios/CurlewSQLiteProviderIdentity.swift
-kotlin=android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/BundledSQLiteIdentity.kt
+lock=curlew-sqlite.lock.json
+swift=ios/CurlewSQLiteIdentity.swift
+kotlin=android/curlewsqlite/src/main/kotlin/com/curlewlabs/sqlite/CurlewSQLiteIdentity.kt
 
 failed=0
 
@@ -33,8 +24,6 @@ one() {
     printf '%s\n' "$found"
 }
 
-# The pin is JSON, so it is read as JSON: the archive's directory, which names
-# the release, as CocoaPods' prepare_command receives it.
 prefix=$(jq -er '.archive.strip_prefix' "$lock")
 amalgamation=${prefix#sqlite-amalgamation-}
 case $amalgamation in
@@ -43,11 +32,14 @@ case $amalgamation in
     exit 1
     ;;
 esac
-aar=$(one "$gradle" 's/^val sqliteAndroidUrl = ".*sqlite-android-\([0-9]*\)\.aar"$/\1/p' "the AAR's release")
-swift_floor=$(one "$swift" 's/.*minimumRuntimeVersion = "\([0-9.]*\)"$/\1/p' "the version floor")
+aar_url=$(jq -er '.sqlite_android_aar.url | strings | select(startswith("https://"))' "$lock")
+aar_name=${aar_url##*/}
+aar=$(printf '%s\n' "$aar_name" | sed -n 's/^sqlite-android-\([0-9][0-9]*\)\.aar$/\1/p')
+aar_sha256=$(jq -er '.sqlite_android_aar.sha256 | strings | select(test("^[0-9a-f]{64}$"))' "$lock")
+swift_floor=$(one "$swift" 's/.*minimumVersion = "\([0-9.]*\)"$/\1/p' "the version floor")
 kotlin_floor=$(one "$kotlin" 's/.*minimumVersion = SQLiteEngineVersion(\([0-9]*\), \([0-9]*\), \([0-9]*\))$/\1.\2.\3/p' "the version floor")
-swift_id=$(one "$swift" '/expectedSourceID = """/{n;s/^ *//p;}' "the source ID")
-kotlin_id=$(one "$kotlin" '/EXPECTED_SOURCE_ID =$/{n;s/^ *"\(.*\)"$/\1/p;}' "the source ID")
+swift_id=$(one "$swift" '/expectedSourceId = """/{n;s/^ *//p;}' "the source ID")
+kotlin_id=$(one "$kotlin" '/expectedSourceId =$/{n;s/^ *"\(.*\)"$/\1/p;}' "the source ID")
 
 # The release number SQLite's download names carry: X.Y.Z as X*1000000 +
 # Y*10000 + Z*100.
@@ -67,4 +59,15 @@ compare "the Swift and Kotlin version floors" "$swift_floor" "$kotlin_floor"
 compare "the archives' release and the version floor" "$amalgamation" "$encoded"
 compare "the Swift and Kotlin source IDs" "$swift_id" "$kotlin_id"
 
-exit "$failed"
+[ "$failed" -eq 0 ] || exit "$failed"
+
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+# Retry transfer failures; a mismatch against the pinned digest is final.
+curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+    --retry-delay 2 --connect-timeout 20 --max-time 120 \
+    --output "$temp/$aar_name" "$aar_url"
+(
+    cd "$temp"
+    printf '%s  %s\n' "$aar_sha256" "$aar_name" | shasum -a 256 -c -
+)

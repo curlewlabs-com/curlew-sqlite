@@ -8,5 +8,9 @@
     "SQLITE_THREADSAFE=1",
     "SQLITE_ENABLE_LOCKING_STYLE=0",
     "HAVE_USLEEP=1"
-  ]
+  ],
+  "sqlite_android_aar": {
+    "sha256": "45982177674e6fde0f5ec5c9387335a1a5c3e351ee986cbb8a42fc6d721660de",
+    "url": "https://www.sqlite.org/2026/sqlite-android-3540100.aar"
+  }
 }

@@ -89,7 +89,7 @@ class CurlewSQLiteShimInstrumentedTest {
 
     /**
      * The engine that loaded is the pinned one. A libsqliteX.so from anywhere else - a
-     * different AAR, or a platform library resolved by mistake - fails the source-ID guard
+     * different AAR, or a platform library resolved by mistake - fails the identity check
      * even at the same version.
      */
     @Test
@@ -102,9 +102,11 @@ class CurlewSQLiteShimInstrumentedTest {
             val sourceId = checkNotNull(CurlewSQLite.columnText(read, 1))
             assertEquals(CurlewSQLite.OK, CurlewSQLite.nativeFinalize(read))
 
-            assertEquals(AndroidBundledSQLiteVersionGuard.minimumVersion, AndroidBundledSQLiteVersionGuard.requireSupported(version))
-            assertEquals(AndroidBundledSQLiteSourceIdGuard.EXPECTED_SOURCE_ID, sourceId)
-            AndroidBundledSQLiteSourceIdGuard.requireExpected(sourceId)
+            assertEquals(CurlewSQLiteIdentity.expectedSourceId, sourceId)
+            assertEquals(
+                CurlewSQLiteIdentity.minimumVersion,
+                CurlewSQLiteIdentity.validateRuntimeIdentity(version, sourceId),
+            )
         } finally {
             assertEquals(CurlewSQLite.OK, CurlewSQLite.nativeCloseV2(database))
         }
@@ -205,6 +207,21 @@ class CurlewSQLiteShimInstrumentedTest {
                 "expected the message to name the missing table",
                 CurlewSQLite.errmsg(database).contains("no_such_table"),
             )
+        } finally {
+            assertEquals(CurlewSQLite.OK, CurlewSQLite.nativeCloseV2(database))
+        }
+    }
+
+    // A non-SQLite header must be classified as damage so callers can tell
+    // it apart from an ordinary query error.
+    @Test
+    fun classifiesANonSQLiteFileAsCorruption() {
+        databaseFile.writeBytes(ByteArray(512) { 0x78 })
+        val database = openProbeDatabase()
+        try {
+            val result = CurlewSQLite.prepareV2(database, "SELECT name FROM sqlite_schema", LongArray(1))
+            assertEquals(CurlewSQLite.NOTADB, result)
+            assertTrue(CurlewSQLite.isCorruptionCode(result))
         } finally {
             assertEquals(CurlewSQLite.OK, CurlewSQLite.nativeCloseV2(database))
         }

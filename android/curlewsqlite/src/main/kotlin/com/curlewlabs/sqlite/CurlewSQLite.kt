@@ -82,7 +82,8 @@ object CurlewSQLite {
         }
     }
 
-    external fun nativeOpenV2(
+    // Keep byte-array text methods behind the wrappers so callers share one UTF-8 conversion.
+    private external fun nativeOpenV2(
         pathUtf8: ByteArray,
         flags: Int,
         outHandle: LongArray,
@@ -97,9 +98,9 @@ object CurlewSQLite {
 
     external fun nativeExtendedErrcode(database: Long): Int
 
-    external fun nativeErrmsg(database: Long): ByteArray?
+    private external fun nativeErrmsg(database: Long): ByteArray?
 
-    external fun nativePrepareV2(
+    private external fun nativePrepareV2(
         database: Long,
         sqlUtf8: ByteArray,
         outStatement: LongArray,
@@ -109,7 +110,7 @@ object CurlewSQLite {
 
     external fun nativeStep(statement: Long): Int
 
-    external fun nativeColumnText(
+    private external fun nativeColumnText(
         statement: Long,
         column: Int,
     ): ByteArray?
@@ -132,7 +133,7 @@ object CurlewSQLite {
         outCurrent: IntArray,
     ): Int
 
-    external fun nativeBindText(
+    private external fun nativeBindText(
         statement: Long,
         index: Int,
         valueUtf8: ByteArray,

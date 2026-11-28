@@ -122,8 +122,9 @@ check that only the host app runs does not cover the others.
 
 ### Android (source module)
 
-Check out the tag beside your project, for example as a git submodule, and
-include the module:
+Check out a fixed [release tag](https://github.com/curlewlabs-com/curlew-sqlite/releases)
+beside your project, for example as a git submodule. Follow the API examples
+in the README at that tag, and include the module:
 
 ```kotlin
 // settings.gradle.kts
